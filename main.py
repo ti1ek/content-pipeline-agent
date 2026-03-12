@@ -1,53 +1,72 @@
 from crewai.flow.flow import Flow, listen, start, router, and_, or_
 from pydantic import BaseModel
 
-class MyFirstFlowState(BaseModel):
+class ContentPiplineState(BaseModel):
 
-    user_id: int = 1
-    isAdmin: bool = False
+    content_type: str = ""
+    topic: str = ""
+ 
+    max_length: int = 0
 
-class MyFirstFlow(Flow[MyFirstFlowState]):
+class ContentPiplineFlow(Flow[ContentPiplineState]):
 
     @start()
-    def first(self):
-        self.state.user_id = 1
-        print("Hello")
+    def init_pipline_state(self):
 
-    @listen(first)
-    def second(self):
-        print(self.state.user_id)
-        print("world")
+        if self.state.content_type not in ["tweet", "blog", "linkedin"]:
+            raise ValueError("Content type is wrong")
 
-    @listen(first)
-    def third(self):
-        self.state.user_id = 2
-        print("!")
+        if self.state.topic == "":
+            raise ValueError("Topic cant be blank")
 
-    @listen(and_(second, third))
-    def final(self):
-        print(":)")
+        if self.state.content_type == "tweet":
+            self.state.max_length = 150
+        elif self.state.content_type == "blog":
+            self.state.max_length = 800 
+            self.state.max_length = 500
 
-    @router(final)
-    def route(self):
-        if self.state.isAdmin:
-            return "even"
+
+    @listen(init_pipline_state)
+    def conduct_research(self):
+        print("Researching...")
+        return True
+
+    @router(conduct_research)
+    def router(self):
+        content_type = self.state.content_type
+
+        if content_type == "tweet":
+            return "make_tweet"
+        elif content_type == "blog":
+            return "make_blog"
         else:
-            return "odd"
+            return "make_linkedin"
 
-    @listen("even")
-    def handle_even(self):
-        print("even")
+    @listen("make_tweet")
+    def handle_make_tweet(self):
+        print("Making tweet post...")
+    
+    @listen("make_blog")
+    def handle_make_blog(self):
+        print("Making blog post...")
 
-    @listen("odd")
-    def handle_odd(self):
-        print("odd")
- 
+    @listen("make_linkedin")
+    def handle_make_linkedin(self):
+        print("Making linkedin post...")
 
-flow = MyFirstFlow()
+    @listen(handle_make_blog)
+    def check_seo(self):
+        print("checking Blog SEO")
 
+    @listen(or_(handle_make_linkedin, handle_make_tweet))
+    def check_virality(self):
+        print("checking virality....")
+
+    @listen(or_(check_seo, check_virality))
+    def finalize_content(self):
+        print("Finalizing content") 
+
+  
+flow = ContentPiplineFlow()
 flow.plot()
-
-flow.kickoff()
-
-
-
+ 
