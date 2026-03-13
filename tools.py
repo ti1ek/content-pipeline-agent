@@ -1,49 +1,51 @@
-import os, re
+import os
+import re
 
 from crewai.tools import tool
-from firecrawl import FirecrawlApp, ScrapeOptions
+from firecrawl import FirecrawlApp
 
 
 @tool
 def web_search_tool(query: str):
     """
-    Web Search Tool.
-    Args:
-        query: str
-            The query to search the web for.
-    Returns
-        A list of search results with the website content in Markdown format.
+    Search the web and return cleaned markdown results.
     """
     app = FirecrawlApp(api_key=os.getenv("FIRECRAWL_API_KEY"))
 
     response = app.search(
         query=query,
         limit=5,
-        scrape_options=ScrapeOptions(
-            formats=["markdown"],
-        ),
+        scrape_options={"formats": ["markdown"]},
     )
 
-    if not response.success:
+    success = getattr(response, "success", None)
+    data = getattr(response, "data", None)
+
+    if success is False:
         return "Error using tool."
+
+    if data is None and isinstance(response, dict):
+        data = response.get("data", [])
 
     cleaned_chunks = []
 
-    for result in response.data:
+    for result in data or []:
+        if isinstance(result, dict):
+            title = result.get("title", "")
+            url = result.get("url", "")
+            markdown = result.get("markdown", "")
+        else:
+            title = getattr(result, "title", "")
+            url = getattr(result, "url", "")
+            markdown = getattr(result, "markdown", "")
 
-        title = result["title"]
-        url = result["url"]
-        markdown = result["markdown"]
+        cleaned = re.sub(r"\\+|\n+", " ", markdown).strip()
+        cleaned = re.sub(r"\[[^\]]+\]\([^)]+\)|https?://[^\s]+", "", cleaned)
 
-        cleaned = re.sub(r"\\+|\n+", "", markdown).strip()
-        cleaned = re.sub(r"\[[^\]]+\]\([^\)]+\)|https?://[^\s]+", "", cleaned)
-
-        cleaned_result = {
+        cleaned_chunks.append({
             "title": title,
             "url": url,
             "markdown": cleaned,
-        }
+        })
 
-        cleaned_chunks.append(cleaned_result)
-
-    return cleaned_chunks
+    return str(cleaned_chunks)
